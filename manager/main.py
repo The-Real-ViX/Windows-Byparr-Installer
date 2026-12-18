@@ -5,7 +5,7 @@ import re
 import sys
 
 import httpx
-from PySide6.QtCore import QSettings, Qt, QThread, Signal
+from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -112,6 +112,14 @@ class ByparrManager(QMainWindow):
         self.setMinimumSize(980, 650)
         self.settings = QSettings("RedHeX", "ByparrManager")
         self.secret_store = SecretStore()
+        self.engine_process = QProcess(self)
+        self.engine_process.setWorkingDirectory(str(PROJECT_ROOT))
+        self.engine_process.started.connect(self.handle_engine_started)
+        self.engine_process.finished.connect(self.handle_engine_finished)
+        self.engine_process.errorOccurred.connect(self.handle_engine_error)
+        self.engine_process.readyReadStandardOutput.connect(self.read_engine_stdout)
+        self.engine_process.readyReadStandardError.connect(self.read_engine_stderr)
+        self.restart_pending = False
         self.api_host = self.settings.value("api/host", DEFAULT_API_HOST, type=str)
         self.api_port = self.settings.value("api/port", DEFAULT_API_PORT, type=int)
         try:
@@ -424,13 +432,19 @@ class ByparrManager(QMainWindow):
         self.check_button.clicked.connect(self.check_api_connection)
         controls.addWidget(self.check_button)
 
-        for label in ("Start service", "Stop service", "Restart service"):
-            button = QPushButton(label)
-            button.setEnabled(False)
-            button.setToolTip(
-                "Windows service controls have not been implemented yet."
-            )
-            controls.addWidget(button)
+        self.start_button = QPushButton("Start engine")
+        self.start_button.clicked.connect(self.start_engine)
+        controls.addWidget(self.start_button)
+
+        self.stop_button = QPushButton("Stop engine")
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop_engine)
+        controls.addWidget(self.stop_button)
+
+        self.restart_button = QPushButton("Restart engine")
+        self.restart_button.setEnabled(False)
+        self.restart_button.clicked.connect(self.restart_engine)
+        controls.addWidget(self.restart_button)
 
         controls.addStretch()
         panel_layout.addLayout(controls)
@@ -468,6 +482,86 @@ class ByparrManager(QMainWindow):
         self.api_status.setText(message)
         color = "#48c78e" if success else "#e57373"
         self.status_dot.setStyleSheet(f"color: {color}; font-size: 18px;")
+
+    def append_log(self, message):
+        if hasattr(self, "log_view"):
+            self.log_view.append(message)
+
+    def start_engine(self):
+        if self.engine_process.state() != QProcess.NotRunning:
+            return
+        engine_dir = PROJECT_ROOT / "vendor" / "Byparr"
+        if not (engine_dir / "main.py").is_file():
+            self.append_log("ERROR: Byparr engine source is missing. Run scripts\\Get-Upstream.ps1 first.")
+            self.api_status.setText("Engine source missing")
+            return
+        environment = QProcessEnvironment.systemEnvironment()
+        environment.insert("HOST", self.api_host)
+        environment.insert("PORT", str(self.api_port))
+        self.engine_process.setProcessEnvironment(environment)
+        self.engine_process.setProgram("uv")
+        self.engine_process.setArguments([
+            "run", "--project", str(engine_dir), "python", "main.py"
+        ])
+        self.append_log(f"Starting Byparr engine from {engine_dir}")
+        self.api_status.setText("Starting engine...")
+        self.start_button.setEnabled(False)
+        self.engine_process.start()
+
+    def stop_engine(self):
+        if self.engine_process.state() == QProcess.NotRunning:
+            return
+        self.restart_pending = False
+        self.append_log("Stopping Byparr engine...")
+        self.engine_process.terminate()
+        if not self.engine_process.waitForFinished(4000):
+            self.append_log("Engine did not stop cleanly; forcing process termination.")
+            self.engine_process.kill()
+
+    def restart_engine(self):
+        if self.engine_process.state() == QProcess.NotRunning:
+            self.start_engine()
+            return
+        self.restart_pending = True
+        self.append_log("Restart requested.")
+        self.engine_process.terminate()
+        if not self.engine_process.waitForFinished(4000):
+            self.engine_process.kill()
+
+    def handle_engine_started(self):
+        self.append_log("Byparr engine process started. API readiness is checked separately.")
+        self.api_status.setText("Process running · API not yet checked")
+        self.start_button.setEnabled(False)
+        self.stop_button.setEnabled(True)
+        self.restart_button.setEnabled(True)
+
+    def handle_engine_finished(self, exit_code, exit_status):
+        self.append_log(f"Byparr engine stopped (exit code {exit_code}; status {exit_status}).")
+        self.start_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
+        self.restart_button.setEnabled(False)
+        if self.restart_pending:
+            self.restart_pending = False
+            self.start_engine()
+        else:
+            self.api_status.setText("Engine stopped")
+
+    def handle_engine_error(self, error):
+        self.append_log(f"Engine process error: {error}")
+        self.start_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
+        self.restart_button.setEnabled(False)
+        self.api_status.setText("Engine failed to start")
+
+    def read_engine_stdout(self):
+        data = bytes(self.engine_process.readAllStandardOutput()).decode("utf-8", errors="replace")
+        for line in data.splitlines():
+            self.append_log(line)
+
+    def read_engine_stderr(self):
+        data = bytes(self.engine_process.readAllStandardError()).decode("utf-8", errors="replace")
+        for line in data.splitlines():
+            self.append_log(line)
 
     def create_integrations(self):
         page = QWidget()
