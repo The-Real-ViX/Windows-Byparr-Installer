@@ -13,7 +13,6 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 if (-not (Test-Path (Join-Path $EnginePath "main.py"))) {
     Write-Host "Preparing the pinned Byparr engine source..."
     & (Join-Path $PSScriptRoot "Get-Upstream.ps1")
-    if ($LASTEXITCODE -ne 0) { throw "Could not prepare the Byparr source." }
 }
 
 Write-Host "Installing the pinned Byparr engine dependencies (Python 3.14.x)..."
