@@ -1,9 +1,9 @@
 {
   "project": "Byparr",
   "repository": "https://github.com/ThePhaseless/Byparr",
-  "commit": "c81385f59ec978ef81909a273e514ca6d9ace2a9",
-  "commit_url": "https://github.com/ThePhaseless/Byparr/commit/c81385f59ec978ef81909a273e514ca6d9ace2a9",
-  "checked_at": "2026-11-16",
+  "commit": "d2db622b3bed759807cc588756c6e7bad5fc5fd4",
+  "commit_url": "https://github.com/ThePhaseless/Byparr/commit/d2db622b3bed759807cc588756c6e7bad5fc5fd4",
+  "checked_at": "2026-12-18",
   "license": "GPL-3.0",
-  "note": "Pinned upstream source revision. Review and test updates before changing this pin."
+  "note": "Test-branch pin to upstream main as checked 2026-12-18. This is a source pin, not a claim of Windows runtime validation. Keep the existing main branch and known-good installation unchanged."
 }
