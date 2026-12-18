@@ -1,51 +1,41 @@
 # Upstream compatibility notes
 
-This document records facts checked against the upstream Byparr source during initial project setup. Re-check them whenever an upstream revision is imported.
+Refreshed for the isolated engine-update test branch on 2026-12-18. These are source-level observations, not Windows runtime certification.
 
-## Source of truth
-
+## Source pin
 - Repository: https://github.com/ThePhaseless/Byparr
-- Licence file: upstream `LICENSE` (GNU GPL version 3)
-- Python requirement in the checked `pyproject.toml`: Python 3.14.x
-- Checked dependency declarations include FastAPI, `invisible-playwright`, Playwright and Pydantic.
-- Default bind address: `0.0.0.0`
-- Default port: `8191`
+- Test branch pin: `d2db622b3bed759807cc588756c6e7bad5fc5fd4` (3 December 2026).
+- Latest published stable release previously checked: v3.1.1 (5 November 2026).
+- Licence: GNU GPL-3.0; preserve upstream `LICENSE` and notices.
+- Python requirement: exactly Python 3.14.x.
+- Upstream project metadata still reports package version 0.1.0; identify this source snapshot by commit, not package version.
+- Dependencies include FastAPI 0.162.*, invisible-playwright >=0.15.0, Playwright 1.64.*, playwright-captcha 0.1.*, Pydantic 2.*, pydantic-settings 2.*, trafilatura 2.3.*, and tzlocal 5.*.
 
-Do not copy these values into permanent installer assumptions without checking the exact upstream commit being packaged.
+## Reviewed upstream changes
+- 4 November 2026: GeoIP and public-egress lookups were memoized where appropriate and warmed during FastAPI startup rather than repeated for every browser launch; failures use retry/backoff behaviour.
+- 4 November 2026: timezone lookup errors fall back to the host timezone.
+- 5 November 2026: dependency pins were tightened and an invalid `log_level` argument was removed from FastAPI construction.
+- 5 November 2026: v3.1.1 changed tini subreaper behaviour for container process management. This is Linux/container-specific, not a Windows fix.
+- 3 December 2026: `lxml-html-clean` was updated to 0.4.7 as a security maintenance change.
 
-## HTTP surface observed in upstream source
+## HTTP surface and health semantics
+The upstream interface includes `GET /`, `GET /health`, `POST /v1`, `POST /load`, `GET /docs`, and `GET /openapi.json`.
 
-The checked source currently defines:
+**Do not use `/health` as a lightweight process probe.** It performs browser-backed work. The manager should distinguish process state, API reachability (for example `/openapi.json`), and an explicit browser-operation test.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/` | Redirects to the API documentation at `/docs`. |
-| GET | `/health` | Performs a browser-backed request to Google and reports health only if that operation succeeds. |
-| POST | `/v1` | Main browser-navigation/challenge-solving endpoint; accepts a Byparr `LinkRequest` and returns a `LinkResponse`. |
-| POST | `/load` | Open WebUI URL-loading endpoint; can require a bearer token when `OWUI_API_KEY` is configured. |
-| GET | `/docs` | FastAPI interactive API documentation. |
-| GET | `/openapi.json` | OpenAPI schema, useful for checking that the HTTP API is reachable without launching a browser challenge. |
+## Windows and integration status
+This is a native Windows 11 manager target, not a Docker deployment. The repository currently contains the desktop UI and source-preparation script, but not a completed Windows service supervisor or finished installer. Pinning or downloading upstream source does not prove its browser runtime works on Windows.
 
-**Important health-check distinction:** `/health` is not a lightweight process check. It launches browser work and can fail because the browser runtime or target site is unavailable. The manager should report separate states for (1) process/service running, (2) HTTP API reachable, and (3) browser challenge operation verified. A successful `/docs` or `/openapi.json` request proves API reachability, not that challenge solving works.
+Prowlarr's FlareSolverr integration must not be assumed compatible with Byparr's native `POST /v1` schema. Compare current request/response contracts and build an explicit adapter only if required. Jackett support also needs independent end-to-end validation. Both integrations remain experimental until tested.
 
-## Prowlarr and Jackett integration caution
+## Required test gates
+1. Prepare source using the exact commit in `UPSTREAM.lock.json`.
+2. Install dependencies in an isolated environment using Python 3.14.x.
+3. Verify import/startup and `/openapi.json` on Windows 11.
+4. Run sequential and concurrent browser requests, including Prowlarr-like traffic.
+5. Test browser process exit, pipe closure, timeout handling and recovery.
+6. Confirm clean shutdown and no orphan browser processes.
+7. Test Prowlarr and Jackett against their actual supported API contracts.
+8. Keep the existing stable installation and source backup available for rollback.
 
-Do not assume that Byparr's `POST /v1` contract is identical to the FlareSolverr API contract simply because Prowlarr supports FlareSolverr-compatible integrations. The checked Byparr endpoint uses its own `LinkRequest`/`LinkResponse` models. Before implementing a Prowlarr wizard, compare the exact request/response schemas expected by the current Prowlarr release with the pinned Byparr release.
-
-If the contracts differ, implement and test a small, explicit compatibility adapter rather than mislabelling the native Byparr API as FlareSolverr. Jackett support must be validated independently against the current Jackett interface. Until end-to-end tests pass, describe both integrations as planned/experimental.
-
-## Platform verification
-
-A macOS manager preview does not establish that the Byparr browser engine works on macOS. The upstream browser dependency has previously reported macOS as unsupported in the development environment. The target deployment is Windows 11, so engine installation, browser startup, service operation, API calls and real challenge tests must be performed on Windows 11 before a Windows release is marked supported.
-
-## Update procedure
-
-For each upstream update:
-
-1. Record the exact upstream tag/commit and date.
-2. Review changes to `pyproject.toml`, endpoint routes, request/response models, environment settings and browser runtime.
-3. Re-check the upstream licence and preserve source notices.
-4. Build in an isolated test workspace.
-5. Run Windows 11 service, browser, API, Prowlarr and Jackett regression tests.
-6. Keep the previous known-good engine available for rollback.
-7. Update this document and the third-party notice with the versions actually shipped.
+This branch is a source-refresh and test-preparation step, not a claim that all gates have passed.
