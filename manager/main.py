@@ -743,15 +743,15 @@ class ByparrManager(QMainWindow):
             "Application activity",
             "Live service logging will be connected during the Windows service setup."
         )
-        log_view = QTextEdit()
-        log_view.setReadOnly(True)
-        log_view.setPlainText(
-            "Byparr Manager started.\n"
-            f"Interface version: {MANAGER_VERSION}\n"
-            f"Upstream source: {read_engine_pin()}\n"
-            "Waiting for service logging..."
+        self.log_view = QTextEdit()
+        self.log_view.setReadOnly(True)
+        self.log_view.setPlainText(
+            "Byparr Manager started.\\n"
+            f"Interface version: {MANAGER_VERSION}\\n"
+            f"Upstream source: {read_engine_pin()}\\n"
+            "Waiting for engine output..."
         )
-        panel_layout.addWidget(log_view)
+        panel_layout.addWidget(self.log_view)
         layout.addWidget(panel)
         layout.addStretch()
         return page
