@@ -1,8 +1,8 @@
 import ipaddress
 import json
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 import httpx
 from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QThread, Signal
