@@ -1,4 +1,6 @@
 import ipaddress
+import json
+from pathlib import Path
 import re
 import sys
 
@@ -22,6 +24,21 @@ from secret_store import SecretStorageError, SecretStore
 
 DEFAULT_API_HOST = "127.0.0.1"
 DEFAULT_API_PORT = 8191
+MANAGER_VERSION = "0.4.1"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def read_engine_pin():
+    """Read the exact upstream source pin recorded by the project."""
+    lock_path = PROJECT_ROOT / "UPSTREAM.lock.json"
+    try:
+        pin = json.loads(lock_path.read_text(encoding="utf-8"))
+        commit = pin.get("commit", "")
+        if len(commit) == 40 and all(char in "0123456789abcdef" for char in commit):
+            return f"{commit[:10]} · {pin.get('checked_at', 'date unknown')}"
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    return "Source pin unavailable"
 
 
 def validate_api_settings(host, port):
@@ -279,7 +296,7 @@ class ByparrManager(QMainWindow):
             self.nav_buttons.append(button)
 
         side.addStretch()
-        version = QLabel("BY PARR MANAGER  •  v0.4")
+        version = QLabel(f"BY PARR MANAGER  •  v{MANAGER_VERSION}")
         version.setObjectName("version")
         side.addWidget(version)
 
@@ -365,7 +382,7 @@ class ByparrManager(QMainWindow):
         metrics = QHBoxLayout()
         metrics.setSpacing(14)
         metrics.addWidget(self.make_metric(
-            "Engine", "Not connected", "Service controls are coming next"
+            "Engine source", "Pinned", read_engine_pin()
         ))
         metrics.addWidget(self.make_metric(
             "API port", "8191", "Default local API endpoint"
@@ -636,7 +653,8 @@ class ByparrManager(QMainWindow):
         log_view.setReadOnly(True)
         log_view.setPlainText(
             "Byparr Manager started.\n"
-            "Interface version: 0.4\n"
+            f"Interface version: {MANAGER_VERSION}\n"
+            f"Upstream source: {read_engine_pin()}\n"
             "Waiting for service logging..."
         )
         panel_layout.addWidget(log_view)
